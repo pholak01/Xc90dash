@@ -32,7 +32,7 @@ canvas{display:block}
 .big{height:100%;aspect-ratio:1/1;max-width:41vw;flex:none}
 .mid{flex:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
 .small{width:min(100%,46vh);aspect-ratio:1/1}
-.emb{font:italic 800 clamp(30px,9vh,56px)/1 var(--font);background:linear-gradient(#fff,#777 55%,#ddd);-webkit-background-clip:text;background-clip:text;color:transparent}
+.emb{font:italic 700 clamp(20px,6vh,38px)/1 var(--font);letter-spacing:.06em;white-space:nowrap;background:linear-gradient(#fff,#777 55%,#ddd);-webkit-background-clip:text;background-clip:text;color:transparent}
 .line{width:130%;height:2px;background:linear-gradient(90deg,transparent,var(--red),transparent);box-shadow:0 0 10px var(--red)}
 .panel{flex:1;height:100%;display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:8px 12px;padding:10px 12px;
   border:1px solid rgba(238,31,26,.25);border-radius:16px;background:rgba(255,255,255,.035)}
@@ -83,7 +83,7 @@ footer .ro span{font-size:16px}
       <canvas id="gTorque" class="big"></canvas>
       <div class="mid">
         <canvas id="gBoost" class="small"></canvas>
-        <div class="emb">T6</div>
+        <div class="emb">R-DESIGN</div>
         <div class="line"></div>
       </div>
       <canvas id="gPower" class="big"></canvas>
@@ -144,13 +144,14 @@ function drawGauge(cv, g, v, txt, peak, extra) {
 
   // Rim
   if (chrome) {
-    const cg = ctx.createConicGradient(rad(-45), cx, cy);
-    [['#f2f2f2',0],['#4d4d4d',.25],['#d9d9d9',.5],['#404040',.75],['#f2f2f2',1]].forEach(([c,s]) => cg.addColorStop(s, c));
-    ctx.strokeStyle = cg; ctx.lineWidth = R * .035;
-    ctx.beginPath(); ctx.arc(cx, cy, R * .965, 0, 7); ctx.stroke();
-    ctx.save(); ctx.shadowColor = RED; ctx.shadowBlur = R * .1;
-    ctx.strokeStyle = 'rgba(238,31,26,.55)'; ctx.lineWidth = R * .04;
-    ctx.beginPath(); ctx.arc(cx, cy, R * .905, rad(S), rad(end)); ctx.stroke(); ctx.restore();
+    // Thick glowing red ring (no chrome bezel)
+    ctx.save(); ctx.shadowColor = RED; ctx.shadowBlur = R * .14;
+    const rg = ctx.createLinearGradient(0, cy - R, 0, cy + R);
+    rg.addColorStop(0, '#ff3b30'); rg.addColorStop(.6, '#d8150f'); rg.addColorStop(1, '#7a0606');
+    ctx.strokeStyle = rg; ctx.lineWidth = R * .075;
+    ctx.beginPath(); ctx.arc(cx, cy, R * .925, 0, 7); ctx.stroke(); ctx.restore();
+    ctx.strokeStyle = 'rgba(255,140,130,.55)'; ctx.lineWidth = Math.max(1, R * .008);
+    ctx.beginPath(); ctx.arc(cx, cy, R * .955, rad(S - 20), rad(end + 20)); ctx.stroke();
   } else {
     ctx.save(); ctx.shadowColor = RED; ctx.shadowBlur = R * .12;
     const lg = ctx.createLinearGradient(0, cy - R, 0, cy + R);
@@ -401,20 +402,36 @@ async function connect() {
       });
       dev.addEventListener('gattserverdisconnected', onDisconnect);
     }
+    let stage = 'connect';
     setStatus('Connecting…');
     const server = await dev.gatt.connect();
+    stage = 'service';
     const svc = await server.getPrimaryService(0xfff0);
     const nch = await svc.getCharacteristic(0xfff1);
     wch = await svc.getCharacteristic(0xfff2);
+    stage = 'pair';
+    setStatus('Pairing… accept the prompt if your phone shows one');
     await nch.startNotifications();
     nch.addEventListener('characteristicvaluechanged', onNotify);
     keepAwake();
     loop();
+    return;
   } catch (e) {
-    if (e.name === 'NotFoundError') setStatus('No adapter chosen');
+    wch = null;
+    if (e.name === 'NotFoundError' && !dev) setStatus('No adapter chosen');
     else if (e.name === 'SecurityError') showModal('Bluetooth is blocked on this copy of the page. Open your own copy of the dashboard (your GitHub Pages link) in <b>Chrome</b>, then tap Connect. Demo works here.');
-    else setStatus('Could not connect: ' + e.message);
+    else { try { dev.gatt.disconnect(); } catch (x) {} dev = null; showModal(connectHelp(e)); }   // next tap shows the device list again
   }
+}
+
+function connectHelp(e) {
+  return '<b>Could not connect to the adapter.</b><br><br>' +
+    '1. Close the iPad app (and other OBD apps). The adapter talks to only one device at a time.<br>' +
+    '2. Unplug the adapter, wait 10 seconds, plug it back in and start the engine.<br>' +
+    '3. Within <b>5 minutes</b>, tap Connect and accept the pairing prompt. If it asks for a PIN, use <b>123456</b>. ' +
+    '(The OBDLink CX only accepts new pairings in the first 5 minutes after it gets power.)<br>' +
+    '4. If it still fails: Android Settings → Bluetooth → OBDLink CX → Unpair, then repeat steps 2–3.<br><br>' +
+    '<span style="color:#888;font-size:13px">Details: ' + String(e && (e.name + ': ' + e.message)).replace(/[<>&]/g, '') + '</span>';
 }
 
 function onDisconnect() {
