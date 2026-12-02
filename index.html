@@ -15,7 +15,7 @@
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#000;color:#fff;font-family:var(--font);overflow:hidden;user-select:none}
 #app{height:100vh;height:100dvh;display:flex;flex-direction:column;
-  padding:env(safe-area-inset-top) max(44px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(44px,env(safe-area-inset-left))}
+  padding:env(safe-area-inset-top) max(var(--side,44px),env(safe-area-inset-right)) env(safe-area-inset-bottom) max(var(--side,44px),env(safe-area-inset-left))}
 header{display:flex;align-items:center;gap:12px;height:44px;flex:none}
 #temp,#clock{font-size:18px;font-weight:500;font-variant-numeric:tabular-nums}
 #dot{width:9px;height:9px;border-radius:50%;background:var(--red);flex:none}
@@ -31,10 +31,10 @@ main{flex:1 1 0;min-height:0;position:relative}
 canvas{display:block}
 .big{height:calc(95% * var(--scale,1));aspect-ratio:1/1;max-width:calc(40vw * var(--scale,1));flex:none}
 .mid{flex:1;height:100%;display:grid;grid-template-rows:1fr auto 1fr;justify-items:center}
-.mid .small{grid-row:2;transform:translateY(calc(-1 * var(--up,0px)))}
+.mid .small{grid-row:2;transform:translate(-50%, calc(-1 * var(--up,0px)))}
 .lower{transform:translateY(calc(-1 * var(--up,0px)));grid-row:3;width:100%;display:flex;flex-direction:column;align-items:center;min-height:0}
 .embwrap{flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;padding-top:1vh}
-.small{width:min(100%,46vh);aspect-ratio:1/1}
+.small{width:calc(min(100%,46vh) * var(--mscale,1));aspect-ratio:1/1;justify-self:start;position:relative;left:50%}
 .emb{font:italic 700 clamp(20px,6vh,38px)/1 var(--font);letter-spacing:.06em;white-space:nowrap;background:linear-gradient(#fff,#777 55%,#ddd);-webkit-background-clip:text;background-clip:text;color:transparent}
 .embimg{max-width:100%;max-height:11vh;object-fit:contain}
 .line{flex:none;margin:0 0 1.5vh;width:130%;height:2px;background:linear-gradient(90deg,transparent,var(--red),transparent);box-shadow:0 0 10px var(--red)}
@@ -106,7 +106,7 @@ footer .ro span{font-size:16px}
   <footer id="foot"></footer>
   <div id="rotate">Turn your phone sideways to see the dashboard.</div>
 </div>
-<div id="ver" style="position:fixed;right:max(44px,env(safe-area-inset-right));bottom:4px;font-size:10px;color:#555;pointer-events:none">v1202a</div>
+<div id="ver" style="position:fixed;right:max(var(--side,44px),env(safe-area-inset-right));bottom:4px;font-size:10px;color:#555;pointer-events:none">v1202b</div>
 <div id="hint">Tap Connect with the engine running, or Demo to preview. Tap a gauge to reset its peak.</div>
 <div id="modal"><div id="modalText"></div></div>
 
@@ -555,11 +555,13 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 const $ = id => document.getElementById(id);
 // Layout tweaks in real screen pixels (S23 Ultra), converted for the browser
-const TWEAK = {middleUp: 150, bigGaugesScale: 1.10};   // big gauges 10% larger than the standard layout
+const TWEAK = {middleUp: 150, bigGaugesScale: 1.10, middleScale: 1.25, sideMargin: 34};   // sideMargin in page px (keeps gauges clear of the camera)
 function applyTweaks() {
   const d = devicePixelRatio || 1, st = document.documentElement.style;
   st.setProperty('--up', (TWEAK.middleUp / d) + 'px');
   st.setProperty('--scale', String(TWEAK.bigGaugesScale));
+  st.setProperty('--mscale', String(TWEAK.middleScale));
+  st.setProperty('--side', TWEAK.sideMargin + 'px');
 }
 applyTweaks();
 function fitApp() {
