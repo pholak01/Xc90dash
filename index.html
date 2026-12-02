@@ -554,7 +554,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 const $ = id => document.getElementById(id);
 // Layout tweaks in real screen pixels (S23 Ultra), converted for the browser
-const TWEAK = {middleUp: 70, bigGaugesGrow: 30};
+const TWEAK = {middleUp: 150, bigGaugesGrow: 80};
 function applyTweaks() {
   const d = devicePixelRatio || 1, st = document.documentElement.style;
   st.setProperty('--up', (TWEAK.middleUp / d) + 'px');
