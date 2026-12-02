@@ -29,13 +29,15 @@ main{flex:1 1 0;min-height:0;position:relative}
 .view{position:absolute;inset:0;display:none;align-items:center;justify-content:space-between;gap:6px}
 .view.show{display:flex}
 canvas{display:block}
-.big{height:100%;aspect-ratio:1/1;max-width:41vw;flex:none}
-.mid{flex:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:2vh}
-.embwrap{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:0}
+.big{height:95%;aspect-ratio:1/1;max-width:40vw;flex:none}
+.mid{flex:1;height:100%;display:grid;grid-template-rows:1fr auto 1fr;justify-items:center}
+.mid .small{grid-row:2}
+.lower{grid-row:3;width:100%;display:flex;flex-direction:column;align-items:center;min-height:0}
+.embwrap{flex:1;width:100%;display:flex;align-items:center;justify-content:center;min-height:0;padding-top:1vh}
 .small{width:min(100%,46vh);aspect-ratio:1/1}
 .emb{font:italic 700 clamp(20px,6vh,38px)/1 var(--font);letter-spacing:.06em;white-space:nowrap;background:linear-gradient(#fff,#777 55%,#ddd);-webkit-background-clip:text;background-clip:text;color:transparent}
-.embimg{max-width:100%;max-height:13vh;object-fit:contain}
-.line{flex:none;margin:6px 0 4vh;width:130%;height:2px;background:linear-gradient(90deg,transparent,var(--red),transparent);box-shadow:0 0 10px var(--red)}
+.embimg{max-width:100%;max-height:11vh;object-fit:contain}
+.line{flex:none;margin:0 0 1.5vh;width:130%;height:2px;background:linear-gradient(90deg,transparent,var(--red),transparent);box-shadow:0 0 10px var(--red)}
 .panel{flex:1;height:100%;display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:8px 12px;padding:10px 12px;
   border:1px solid rgba(238,31,26,.25);border-radius:16px;background:rgba(255,255,255,.035)}
 .ro b{display:block;font-size:9px;font-weight:600;letter-spacing:.08em;color:var(--dim)}
@@ -85,11 +87,13 @@ footer .ro span{font-size:16px}
       <canvas id="gTorque" class="big"></canvas>
       <div class="mid">
         <canvas id="gBoost" class="small"></canvas>
-        <div class="embwrap">
+        <div class="lower">
+          <div class="embwrap">
           <img id="embImg" class="embimg" src="emblem.png" alt="" onerror="this.remove()" onload="document.getElementById('embTxt').remove()">
         <div class="emb" id="embTxt">R-DESIGN</div>
         </div>
         <div class="line"></div>
+        </div>
       </div>
       <canvas id="gPower" class="big"></canvas>
     </section>
