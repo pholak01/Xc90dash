@@ -33,6 +33,7 @@ canvas{display:block}
 .mid{flex:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
 .small{width:min(100%,46vh);aspect-ratio:1/1}
 .emb{font:italic 700 clamp(20px,6vh,38px)/1 var(--font);letter-spacing:.06em;white-space:nowrap;background:linear-gradient(#fff,#777 55%,#ddd);-webkit-background-clip:text;background-clip:text;color:transparent}
+.embimg{max-width:100%;max-height:13vh;object-fit:contain}
 .line{width:130%;height:2px;background:linear-gradient(90deg,transparent,var(--red),transparent);box-shadow:0 0 10px var(--red)}
 .panel{flex:1;height:100%;display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:8px 12px;padding:10px 12px;
   border:1px solid rgba(238,31,26,.25);border-radius:16px;background:rgba(255,255,255,.035)}
@@ -83,7 +84,8 @@ footer .ro span{font-size:16px}
       <canvas id="gTorque" class="big"></canvas>
       <div class="mid">
         <canvas id="gBoost" class="small"></canvas>
-        <div class="emb">R-DESIGN</div>
+        <img id="embImg" class="embimg" src="emblem.png" alt="" onerror="this.remove()" onload="document.getElementById('embTxt').remove()">
+        <div class="emb" id="embTxt">R-DESIGN</div>
         <div class="line"></div>
       </div>
       <canvas id="gPower" class="big"></canvas>
@@ -144,14 +146,26 @@ function drawGauge(cv, g, v, txt, peak, extra) {
 
   // Rim
   if (chrome) {
-    // Thick glowing red ring (no chrome bezel)
-    ctx.save(); ctx.shadowColor = RED; ctx.shadowBlur = R * .112;
-    const rg = ctx.createLinearGradient(0, cy - R, 0, cy + R);
-    rg.addColorStop(0, '#ff3b30'); rg.addColorStop(.6, '#d8150f'); rg.addColorStop(1, '#7a0606');
-    ctx.strokeStyle = rg; ctx.lineWidth = R * .06;
+    // Ring that fades from bright red (at zero) through deep red to graphite (at max)
+    const cg = ctx.createConicGradient(rad(S), cx, cy);
+    cg.addColorStop(0, '#ff2b20'); cg.addColorStop(.3, '#c4120c'); cg.addColorStop(.55, '#5a0a08');
+    cg.addColorStop(.75, '#2c2c2c'); cg.addColorStop(.9, '#5a0a08'); cg.addColorStop(1, '#ff2b20');
+    ctx.save(); ctx.shadowColor = 'rgba(238,31,26,.6)'; ctx.shadowBlur = R * .08;
+    ctx.strokeStyle = cg; ctx.lineWidth = R * .06;
     ctx.beginPath(); ctx.arc(cx, cy, R * .925, 0, 7); ctx.stroke(); ctx.restore();
-    ctx.strokeStyle = 'rgba(255,140,130,.55)'; ctx.lineWidth = Math.max(1, R * .008);
-    ctx.beginPath(); ctx.arc(cx, cy, R * .955, rad(S - 20), rad(end + 20)); ctx.stroke();
+
+    // Red fill from zero up to the needle
+    if (ang > S + .2) {
+      const wg = ctx.createRadialGradient(cx, cy, R * .3, cx, cy, R * .8);
+      wg.addColorStop(0, 'rgba(120,6,4,.15)'); wg.addColorStop(.55, 'rgba(190,14,10,.55)'); wg.addColorStop(1, 'rgba(255,40,30,.95)');
+      ctx.fillStyle = wg; ctx.beginPath();
+      ctx.arc(cx, cy, R * .8, rad(S), rad(ang)); ctx.arc(cx, cy, R * .3, rad(ang), rad(S), true);
+      ctx.closePath(); ctx.fill();
+      // bright leading edge just behind the needle
+      const [ex0, ey0] = pt(cx, cy, R * .3, ang), [ex1, ey1] = pt(cx, cy, R * .8, ang);
+      ctx.strokeStyle = 'rgba(255,90,80,.9)'; ctx.lineWidth = Math.max(1, R * .012);
+      ctx.beginPath(); ctx.moveTo(ex0, ey0); ctx.lineTo(ex1, ey1); ctx.stroke();
+    }
   } else {
     ctx.save(); ctx.shadowColor = RED; ctx.shadowBlur = R * .12;
     const lg = ctx.createLinearGradient(0, cy - R, 0, cy + R);
