@@ -1,6 +1,6 @@
 // XC90 Dash offline support: serves the saved copy instantly (works with no internet in the car)
 // and quietly fetches updates in the background when internet is available.
-const CACHE = 'xc90dash-v4';
+const CACHE = 'xc90dash-v6';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

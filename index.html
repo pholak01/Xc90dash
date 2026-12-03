@@ -17,7 +17,7 @@
 :root{--red:#ee1f1a;--dim:rgba(255,255,255,.5);--font:Saira,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#000;color:#fff;font-family:var(--font);overflow:hidden;user-select:none}
-#app{height:100vh;height:100dvh;display:flex;flex-direction:column;
+#app{opacity:0;transition:opacity .5s ease;height:100vh;height:100dvh;display:flex;flex-direction:column;
   padding:env(safe-area-inset-top) max(var(--padR,34px),env(safe-area-inset-right)) env(safe-area-inset-bottom) max(var(--padL,34px),env(safe-area-inset-left))}
 header{display:flex;align-items:center;gap:12px;height:44px;flex:none}
 #temp,#clock{font-size:18px;font-weight:500;font-variant-numeric:tabular-nums}
@@ -29,6 +29,7 @@ button{font:500 13px var(--font);color:#fff;background:#151515;border:1px solid 
 button.on{border-color:var(--red);color:var(--red)}
 button:active{background:#2a0606}
 main{flex:1 1 0;min-height:0;position:relative}
+#app.ready{opacity:1}
 .view{position:absolute;inset:0;display:none;align-items:center;justify-content:space-between;gap:6px}
 .view.show{display:flex}
 canvas{display:block}
@@ -330,8 +331,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const r = {};                      // latest readings, US units
 const trip = {mi: 0, gal: 0, last: 0};
 const peak = {torque: 0, power: 0, boost: 0};
-const VERSION = 'v1203d';
-const st = {supported: new Set(), useCount: true, status: 'Starting… (' + VERSION + ')', live: false, demo: false, vps: 0};
+const VERSION = 'v1203f';   // not shown on screen
+const st = {supported: new Set(), useCount: true, status: 'Starting…', live: false, demo: false, vps: 0};
 const FAST = [0x0C, 0x0D, 0x0B, 0x62, 0x11, 0x10];
 const SLOW = [0x05, 0x0F, 0x46, 0x33, 0x2F, 0x04, 0x0E, 0x49, 0x44, 0x06, 0x07, 0x3C, 0x1F];
 const RARE = [0x63, 0xA6, 0x59, 0x31];
@@ -687,7 +688,7 @@ function updateText() {
   $('temp').textContent = r.ambient == null ? '—°F' : `${r.ambient.toFixed(0)}°F`;
   $('status').textContent = st.status + (st.live ? ` · ${st.vps.toFixed(0)} values/s` : '');
   $('dot').style.background = st.live ? '#2ecc40' : st.demo ? '#f5c400' : '#ee1f1a';
-  $('clock').textContent = performance.now() < 8000 ? VERSION : new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});   // version shows for the first 8 s
+  $('clock').textContent = new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
   $('bConn').textContent = wch ? 'Connected' : 'Connect';
   $('bDemo').classList.toggle('on', st.demo);
   $('hint').style.display = st.live || st.demo ? 'none' : 'block';
@@ -752,6 +753,18 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// Smooth start: keep the page hidden while it settles (full-screen switch, rotation, font loading),
+// then fade it in once, so it doesn't flash while the layout jumps.
+{
+  let settleTimer = null, shown = false;
+  const show = () => { if (shown) return; shown = true; $('app').classList.add('ready'); };
+  const settle = () => { if (shown) return; clearTimeout(settleTimer); settleTimer = setTimeout(show, 350); };
+  window.addEventListener('resize', settle);
+  window.visualViewport?.addEventListener('resize', settle);
+  Promise.race([document.fonts?.ready || Promise.resolve(), sleep(1200)]).then(settle);
+  setTimeout(show, 2000);   // never stay hidden longer than 2 s
+}
 
 // Offline support: keeps a copy of the dashboard on the phone (needs sw.js next to this file)
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
