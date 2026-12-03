@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>XC90 Dash</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Saira:ital,wght@0,300..700;1,300..700&display=swap" rel="stylesheet">
 <style>
@@ -410,6 +413,29 @@ function send(cmd, ms) {
   return p;
 }
 
+// Opens the link to an already-chosen adapter (manual or automatic).
+let linking = false;
+async function openLink() {
+  linking = true;
+  try {
+    setStatus('Connecting…');
+    const server = await Promise.race([dev.gatt.connect(),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('Adapter not in range yet')), 12000))]);
+    const svc = await server.getPrimaryService(0xfff0);
+    const nch = await svc.getCharacteristic(0xfff1);
+    wch = await svc.getCharacteristic(0xfff2);
+    setStatus('Pairing… accept the prompt if your phone shows one');
+    await nch.startNotifications();
+    nch.addEventListener('characteristicvaluechanged', onNotify);
+    keepAwake();
+    loop();
+  } finally { linking = false; }
+}
+
+function watchDisconnect(d) {
+  if (!d._watched) { d.addEventListener('gattserverdisconnected', onDisconnect); d._watched = true; }
+}
+
 async function connect() {
   if (!navigator.bluetooth) {
     showModal('This browser can\'t use Bluetooth. Open this page in <b>Chrome</b> on your phone, from an <b>https://</b> address.');
@@ -422,22 +448,9 @@ async function connect() {
         filters: [{namePrefix: 'VEEPEAK'}, {namePrefix: 'Veepeak'}, {namePrefix: 'OBD'}, {services: [0xfff0]}],
         optionalServices: [0xfff0]
       });
-      dev.addEventListener('gattserverdisconnected', onDisconnect);
     }
-    let stage = 'connect';
-    setStatus('Connecting…');
-    const server = await dev.gatt.connect();
-    stage = 'service';
-    const svc = await server.getPrimaryService(0xfff0);
-    const nch = await svc.getCharacteristic(0xfff1);
-    wch = await svc.getCharacteristic(0xfff2);
-    stage = 'pair';
-    setStatus('Pairing… accept the prompt if your phone shows one');
-    await nch.startNotifications();
-    nch.addEventListener('characteristicvaluechanged', onNotify);
-    keepAwake();
-    loop();
-    return;
+    watchDisconnect(dev);
+    await openLink();
   } catch (e) {
     wch = null;
     if (e.name === 'NotFoundError' && !dev) setStatus('No adapter chosen');
@@ -445,6 +458,37 @@ async function connect() {
     else { try { dev.gatt.disconnect(); } catch (x) {} dev = null; showModal(connectHelp(e)); }   // next tap shows the device list again
   }
 }
+
+// Automatic connection to the adapter chosen earlier. Needs two Chrome flags
+// (enable-web-bluetooth-new-permissions-backend, enable-experimental-web-platform-features);
+// without them getDevices() is missing and the Connect button is used instead.
+let autoBusy = false;
+async function autoConnect() {
+  if (autoBusy || linking || wch || st.demo || !navigator.bluetooth?.getDevices) return;
+  autoBusy = true;
+  try {
+    const list = await navigator.bluetooth.getDevices();
+    const d = list.find(x => /OBD|VEEPEAK/i.test(x.name || '')) || list[0];
+    if (!d) return;
+    dev = d; watchDisconnect(d);
+    setStatus('Looking for the adapter…');
+    if (d.watchAdvertisements) {
+      // Wait until the adapter is actually advertising (car on) before connecting.
+      await new Promise(res => {
+        const done = () => { d.removeEventListener('advertisementreceived', done); res(); };
+        d.addEventListener('advertisementreceived', done);
+        d.watchAdvertisements().catch(() => res());
+        setTimeout(res, 8000);
+      });
+    }
+    await openLink();
+  } catch (e) {
+    wch = null;
+    setStatus('Waiting for the adapter (car off?)');
+  } finally { autoBusy = false; }
+}
+setInterval(() => { if (!wch && !st.demo && document.visibilityState === 'visible') autoConnect(); }, 6000);
+setTimeout(autoConnect, 800);
 
 function connectHelp(e) {
   return '<b>Could not connect to the adapter.</b><br><br>' +
@@ -458,7 +502,7 @@ function connectHelp(e) {
 
 function onDisconnect() {
   wch = null; loopGen++; st.live = false;
-  setStatus('Adapter disconnected — tap Connect');
+  setStatus(navigator.bluetooth?.getDevices ? 'Adapter disconnected — reconnecting automatically' : 'Adapter disconnected — tap Connect');
 }
 
 async function loop() {
@@ -551,7 +595,7 @@ function stopDemo() { if (demoTimer) { clearInterval(demoTimer); demoTimer = nul
 // ---------- Screen, UI ----------
 let wake = null;
 async function keepAwake() { try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {} }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (st.live || st.demo)) keepAwake(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (st.live || st.demo) keepAwake(); autoConnect(); } });
 
 const $ = id => document.getElementById(id);
 // Layout tweaks in real screen pixels (S23 Ultra), converted for the browser
@@ -682,6 +726,9 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+// Offline support: keeps a copy of the dashboard on the phone (needs sw.js next to this file)
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 </script>
 </body>
