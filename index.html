@@ -594,8 +594,17 @@ function stopDemo() { if (demoTimer) { clearInterval(demoTimer); demoTimer = nul
 
 // ---------- Screen, UI ----------
 let wake = null;
-async function keepAwake() { try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {} }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (st.live || st.demo) keepAwake(); autoConnect(); } });
+// Keep the screen fully on whenever the dashboard is showing (not only once connected)
+async function keepAwake() {
+  if (wake && !wake.released) return;
+  try {
+    wake = await navigator.wakeLock?.request('screen');
+    wake?.addEventListener('release', () => { if (document.visibilityState === 'visible') setTimeout(keepAwake, 1000); });
+  } catch (e) {}
+}
+keepAwake();
+document.addEventListener('pointerdown', keepAwake, {once: true});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); autoConnect(); } });
 
 const $ = id => document.getElementById(id);
 // Layout tweaks in real screen pixels (S23 Ultra), converted for the browser
