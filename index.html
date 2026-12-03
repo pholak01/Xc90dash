@@ -594,15 +594,31 @@ function stopDemo() { if (demoTimer) { clearInterval(demoTimer); demoTimer = nul
 
 // ---------- Screen, UI ----------
 let wake = null;
-// Keep the screen fully on whenever the dashboard is showing (not only once connected)
+// Keep the screen fully on only while the phone has power (car running).
+// When power is cut (car off), let go so the phone's normal screen timeout turns it off.
+let charging = true, battery = null;
 async function keepAwake() {
+  if (!charging) return;
   if (wake && !wake.released) return;
   try {
     wake = await navigator.wakeLock?.request('screen');
-    wake?.addEventListener('release', () => { if (document.visibilityState === 'visible') setTimeout(keepAwake, 1000); });
+    wake?.addEventListener('release', () => { if (charging && document.visibilityState === 'visible') setTimeout(keepAwake, 1000); });
   } catch (e) {}
 }
-keepAwake();
+function letSleep() { try { wake?.release(); } catch (e) {} wake = null; }
+(async () => {
+  try {
+    battery = await navigator.getBattery?.();
+    if (battery) {
+      charging = battery.charging;
+      battery.addEventListener('chargingchange', () => {
+        charging = battery.charging;
+        if (charging) keepAwake(); else letSleep();
+      });
+    }
+  } catch (e) {}
+  keepAwake();
+})();
 document.addEventListener('pointerdown', keepAwake, {once: true});
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); autoConnect(); } });
 
