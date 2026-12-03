@@ -330,7 +330,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const r = {};                      // latest readings, US units
 const trip = {mi: 0, gal: 0, last: 0};
 const peak = {torque: 0, power: 0, boost: 0};
-const st = {supported: new Set(), useCount: true, status: 'Not connected', live: false, demo: false, vps: 0};
+const VERSION = 'v1203d';
+const st = {supported: new Set(), useCount: true, status: 'Starting… (' + VERSION + ')', live: false, demo: false, vps: 0};
 const FAST = [0x0C, 0x0D, 0x0B, 0x62, 0x11, 0x10];
 const SLOW = [0x05, 0x0F, 0x46, 0x33, 0x2F, 0x04, 0x0E, 0x49, 0x44, 0x06, 0x07, 0x3C, 0x1F];
 const RARE = [0x63, 0xA6, 0x59, 0x31];
@@ -686,7 +687,7 @@ function updateText() {
   $('temp').textContent = r.ambient == null ? '—°F' : `${r.ambient.toFixed(0)}°F`;
   $('status').textContent = st.status + (st.live ? ` · ${st.vps.toFixed(0)} values/s` : '');
   $('dot').style.background = st.live ? '#2ecc40' : st.demo ? '#f5c400' : '#ee1f1a';
-  $('clock').textContent = new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+  $('clock').textContent = performance.now() < 8000 ? VERSION : new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});   // version shows for the first 8 s
   $('bConn').textContent = wch ? 'Connected' : 'Connect';
   $('bDemo').classList.toggle('on', st.demo);
   $('hint').style.display = st.live || st.demo ? 'none' : 'block';
