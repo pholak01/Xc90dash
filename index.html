@@ -403,7 +403,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const r = {};                      // latest readings, US units
 const trip = {mi: 0, gal: 0, last: 0};
 const peak = {torque: 0, power: 0, boost: 0};
-const VERSION = 'v1224a';   // not shown on screen
+const VERSION = 'v1224b';   // not shown on screen
 const st = {supported: new Set(), useCount: true, status: 'Starting…', live: false, demo: false, vps: 0};
 const FAST = [0x0C, 0x0D, 0x0B, 0x62, 0x11, 0x10];
 const SLOW = [0x05, 0x0F, 0x46, 0x33, 0x2F, 0x04, 0x0E, 0x49, 0x44, 0x06, 0x07, 0x3C, 0x1F];
@@ -702,7 +702,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 const $ = id => document.getElementById(id);
 // Layout tweaks in real screen pixels (S23 Ultra), converted for the browser
-const TWEAK = {middleUp: 150, bigGaugesScale: 1.10, middleScale: 1.25, emblemDownVh: 5, torqueLeftVw: 2,
+const TWEAK = {middleUp: 150, bigGaugesScale: 1.10, middleScale: 1.25, emblemDownVh: 5,
+  torqueLeftVw: 0,   // was 2: any nudge past the page edge cuts off the left side of the torque ring
   cameraSideMargin: 34,   // page px: keeps the gauge clear of the S23 Ultra camera hole
   otherSideMargin: 6};    // page px: the side without the camera
 function applyTweaks() {
