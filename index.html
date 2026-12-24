@@ -13,7 +13,8 @@
 <style>
 /* XC90 Dash for Android Chrome (Galaxy S23 Ultra, landscape).
    Talks to the Veepeak OBDCheck BLE with Web Bluetooth: service FFF0, notify FFF1, write FFF2.
-   Read-only: only AT commands, Mode 01 (current data) and Mode 03 (read stored fault codes) are ever sent.
+   Read-only: only AT/ST info commands, Mode 01 (current data), Modes 03/07/0A (read fault codes)
+   and Mode 09 (read vehicle ID) are ever sent.
    Nothing is ever cleared or changed in the car. */
 :root{--red:#ee1f1a;--dim:rgba(255,255,255,.5);--font:Saira,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -96,7 +97,9 @@ footer .ro span{font-size:16px}
 .scList{font-size:clamp(12px,3.7vh,16px)}
 .scList h2{font-weight:300;font-style:italic;font-size:2em;line-height:1.1;margin:0}
 .scList p{color:var(--dim);margin:0 0 .8em;letter-spacing:.06em;font-size:.85em}
-#scItems{list-style:none;margin:0;padding:0}
+#scItems{list-style:none;margin:0;padding:0;position:relative;max-height:60vh;overflow:hidden;
+  -webkit-mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(transparent,#000 12%,#000 88%,transparent);
+  padding-block:3vh}
 #scItems li{display:grid;grid-template-columns:1.3em minmax(0,1fr) auto;align-items:center;gap:.6em;padding:.28em 0;
   border-bottom:1px solid #1e1e1e;opacity:.25;transition:opacity .4s}
 #scItems li.on{opacity:1}
@@ -120,7 +123,7 @@ footer .ro span{font-size:16px}
 <body>
 <div id="app">
   <header>
-    <span id="temp">—°F</span>
+    <span id="temp">—°C</span>
     <span id="dot"></span>
     <span id="status">Not connected</span>
     <div id="dots"></div>
@@ -198,7 +201,7 @@ const SPEC = {
   boost:  {style:'chrome', min:0, max:30, major:5, minor:5, red:20, title:'Boost', unit:'psi', fmt:1, compact:true},
   speed:  {style:'volvo', min:0, max:160, major:20, minor:4, unit:'mph', fmt:0},
   rpm:    {style:'volvo', min:0, max:8, major:1, minor:5, red:6.5, unit:'psi boost', caption:'rpm ×1000', fmt:0},
-  cool:   {style:'volvo', min:100, max:260, major:20, minor:4, red:235, unit:'°F', caption:'coolant', fmt:0},
+  cool:   {style:'volvo', min:40, max:130, major:10, minor:5, red:113, unit:'°C', caption:'coolant', fmt:0},
   batt:   {style:'volvo', min:10, max:16, major:1, minor:5, unit:'volts', caption:'battery', fmt:1}
 };
 
@@ -403,12 +406,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const r = {};                      // latest readings, US units
 const trip = {mi: 0, gal: 0, last: 0};
 const peak = {torque: 0, power: 0, boost: 0};
-const VERSION = 'v1224b';   // not shown on screen
+const VERSION = 'v1224d';   // not shown on screen
 const st = {supported: new Set(), useCount: true, status: 'Starting…', live: false, demo: false, vps: 0};
 const FAST = [0x0C, 0x0D, 0x0B, 0x62, 0x11, 0x10];
 const SLOW = [0x05, 0x0F, 0x46, 0x33, 0x2F, 0x04, 0x0E, 0x49, 0x44, 0x06, 0x07, 0x3C, 0x1F];
 const RARE = [0x63, 0xA6, 0x59, 0x31];
-const fC = c => c * 9 / 5 + 32;
+const fC = c => c;   // temperatures are shown in °C (the car reports °C)
 
 const D = {
   boost: () => r.mapKPa == null ? null : (r.mapKPa - (r.baroKPa ?? 101.3)) * 0.145038,
@@ -652,7 +655,7 @@ let demoTimer = null;
 function startDemo() {
   loopGen++; st.live = false; st.demo = true; setStatus('Demo — simulated data'); keepAwake(); demoScan();
   const t0 = performance.now();
-  Object.assign(r, {refNm: 400, baroKPa: 99, ambient: 53, fuel: 62, odo: 57020, coolant: 196, intake: 68, cat: 1150,
+  Object.assign(r, {refNm: 400, baroKPa: 99, ambient: 12, fuel: 62, odo: 57020, coolant: 91, intake: 20, cat: 620,
     battV: 14.2, stft: 1.6, ltft: -2.3, railPsi: 2200, timing: 12});
   demoTimer = setInterval(() => {
     const t = (performance.now() - t0) / 1000, ph = (t % 14) / 14;
@@ -794,7 +797,7 @@ const dur = s => { if (s == null) return '—'; s = Math.floor(s); const h = Mat
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
 
 function updateText() {
-  $('temp').textContent = r.ambient == null ? '—°F' : `${r.ambient.toFixed(0)}°F`;
+  $('temp').textContent = r.ambient == null ? '—°C' : `${r.ambient.toFixed(0)}°C`;
   $('status').textContent = st.status + (st.live ? ` · ${st.vps.toFixed(0)} values/s` : '');
   $('dot').style.background = st.live ? '#2ecc40' : st.demo ? '#f5c400' : '#ee1f1a';
   $('clock').textContent = new Date().toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
@@ -804,9 +807,9 @@ function updateText() {
 
   const mpg = D.mpg();
   $('panel').innerHTML = [
-    ro('Coolant', f(r.coolant), '°F', r.coolant > 235),
-    ro('Intake air', f(r.intake), '°F'),
-    ro('Catalyst', f(r.cat), '°F'),
+    ro('Coolant', f(r.coolant), '°C', r.coolant > 113),
+    ro('Intake air', f(r.intake), '°C'),
+    ro('Catalyst', f(r.cat), '°C'),
     ro('Battery', f(r.battV, 1), 'V', r.battV != null && r.battV < 12),
     ro('Throttle', f(r.throttle), '%'),
     ro('Pedal', f(r.pedal), '%'),
@@ -824,9 +827,9 @@ function updateText() {
     `<div class="bar"><div style="width:${fuelPct}%"></div></div></div>`;
 
   $('panel2').innerHTML = [
-    ro('Intake air', f(r.intake), '°F'),
-    ro('Catalyst', f(r.cat), '°F'),
-    ro('Outside', f(r.ambient), '°F'),
+    ro('Intake air', f(r.intake), '°C'),
+    ro('Catalyst', f(r.cat), '°C'),
+    ro('Outside', f(r.ambient), '°C'),
     ro('Barometer', r.baroKPa == null ? '—' : (r.baroKPa * 0.2953).toFixed(2), 'inHg'),
     ro('Fuel rail', f(r.railPsi), 'psi'),
     ro('Air flow', f(r.maf, 1), 'g/s'),
@@ -839,11 +842,11 @@ function updateText() {
   ].join('');
 
   $('foot').innerHTML = view === 'eng' ? [
-    ro('RPM', f(r.rpm)), ro('Speed', f(r.mph), 'mph'), ro('Coolant', f(r.coolant), '°F', r.coolant > 235),
+    ro('RPM', f(r.rpm)), ro('Speed', f(r.mph), 'mph'), ro('Coolant', f(r.coolant), '°C', r.coolant > 113),
     ro('Battery', f(r.battV, 1), 'V', r.battV != null && r.battV < 12), ro('Engine on', dur(r.runSec)), fuel
   ].join('') : view === 'perf' ? [
     ro('RPM', f(r.rpm)), ro('Speed', f(r.mph), 'mph'), ro('Throttle', f(r.throttle), '%'),
-    ro('Pedal', f(r.pedal), '%'), ro('Intake', f(r.intake), '°F'), ro('Timing', f(r.timing, 1), '°')
+    ro('Pedal', f(r.pedal), '%'), ro('Intake', f(r.intake), '°C'), ro('Timing', f(r.timing, 1), '°')
   ].join('') : [
     ro('Odometer', r.odo == null ? '—' : Math.round(r.odo).toLocaleString(), 'mi'), ro('Engine on', dur(r.runSec)),
     ro('Trip', trip.mi.toFixed(1), 'mi'), ro('Trip ⌀', f(D.tripMpg(), 1), 'mpg'), fuel
@@ -859,8 +862,11 @@ updateText();
 
 // ---------- Startup system check (plays once per ignition-on) ----------
 // Every line is a real, read-only answer from the car. Each step has a time limit, and a tap skips it.
-const SCAN_ITEMS = ['Adapter link', 'Battery', 'Engine control module', 'Transmission module',
-  'Warning lamp and fault codes', 'Emissions monitors', 'Coolant'];
+const SCAN_STEP_MS = 600;   // minimum time each line stays "checking" (makes the whole check about 12 s)
+const SCAN_ITEMS = ['Adapter link', 'Adapter firmware', 'Battery', 'Engine control module', 'Transmission module',
+  'Vehicle ID (VIN)', 'Warning lamp and stored codes', 'Pending codes', 'Permanent codes', 'Emissions monitors',
+  'Distance since codes cleared', 'Engine', 'Fuel trims', 'Coolant', 'Intake air', 'Outside air',
+  'Barometric pressure', 'Fuel level', 'Odometer'];
 let lastLiveAt = 0, scanSkip = false, scanDone = 0;
 const pop = n => { let c = 0; for (; n; n >>= 1) c += n & 1; return c; };
 const dtc = (a, b) => 'PCBU'[a >> 6] + ((a >> 4) & 3) + (a & 15).toString(16).toUpperCase() + hex(b);
@@ -868,6 +874,7 @@ const dtc = (a, b) => 'PCBU'[a >> 6] + ((a >> 4) & 3) + (a & 15).toString(16).to
 function scanOpen() {
   scanSkip = false; scanDone = 0;
   $('scItems').innerHTML = SCAN_ITEMS.map(n => `<li><span class="ic"></span><span>${n}</span><span class="v"></span></li>`).join('');
+  $('scItems').scrollTop = 0;
   $('scDone').className = ''; $('scDone').textContent = '';
   $('scProg').style.strokeDashoffset = 553; $('scPct').textContent = '0';
   const s = $('scan'); s.classList.remove('out', 'live'); s.classList.add('show');
@@ -878,15 +885,20 @@ function scanHide() {
   setTimeout(() => { if (s.classList.contains('out')) s.classList.remove('show', 'live', 'out'); }, 800);
 }
 $('scan').onclick = () => { scanSkip = true; scanHide(); };
+// Keeps the line being checked in view as the list grows.
+function scanScroll(li) {
+  const ul = $('scItems');
+  ul.scrollTo({top: Math.max(0, li.offsetTop - ul.clientHeight / 2 + li.offsetHeight / 2), behavior: 'smooth'});
+}
 
 // Runs one check: shows the spinner, waits for the answer, then shows the result.
 async function step(i, work) {
   const li = $('scItems').children[i];
-  li.className = 'on run';
+  li.className = 'on run'; scanScroll(li);
   const t0 = performance.now();
   let res;
   try { res = await work(); } catch (e) { res = ['skip', 'No answer']; }
-  const wait = 450 - (performance.now() - t0);     // keep each line on screen long enough to read
+  const wait = SCAN_STEP_MS - (performance.now() - t0);     // keep each line on screen long enough to read
   if (!scanSkip && wait > 0) await sleep(wait);
   li.className = 'on ' + res[0];
   li.querySelector('.v').textContent = res[1];
@@ -898,12 +910,38 @@ async function step(i, work) {
 }
 
 async function scanFinish(res) {
-  const fault = res[4]?.[0] === 'warn', warn = res.some(x => x[0] === 'warn');
+  const n = res.length, warns = res.filter(x => x[0] === 'warn').length;
+  const fault = res[6]?.[0] === 'warn';
   const d = $('scDone');
-  d.textContent = fault ? 'Fault code stored · have it checked' : warn ? 'Check the amber items' : 'All systems OK';
-  d.className = 'on' + (warn ? ' warn' : '');
-  if (!scanSkip) await sleep(warn ? 4000 : 1500);
+  d.textContent = `${n} checks · ` + (fault ? 'fault code stored, have it checked' :
+    warns ? `${warns} item${warns > 1 ? 's' : ''} to look at` : 'All systems OK');
+  d.className = 'on' + (warns ? ' warn' : '');
+  const first = [...$('scItems').children].find(li => li.classList.contains('warn'));
+  if (first) scanScroll(first);
+  if (!scanSkip) await sleep(warns ? 5000 : 1800);
   scanHide();
+}
+
+// Reads fault codes with Mode 03 (stored), 07 (pending) or 0A (permanent). Read-only: nothing is cleared.
+async function readCodes(mode) {
+  const m = messages(await send(mode, 4000)), want = parseInt(mode, 16) + 0x40, codes = [];
+  let answered = false;
+  for (const id in m) {
+    const p = m[id];
+    if (p[0] !== want) continue;
+    answered = true;
+    for (let i = p.length % 2 === 0 ? 2 : 1; i + 1 < p.length; i += 2) if (p[i] || p[i + 1]) codes.push(dtc(p[i], p[i + 1]));
+  }
+  return answered ? codes : null;
+}
+// Reads one or more Mode 01 values into r. Returns false if the car didn't answer.
+async function read01(...pids) {
+  pids = pids.filter(x => st.supported.has(x));
+  if (!pids.length) return false;
+  const d = decode(messages(await send('01' + pids.map(hex).join('')))['7E8'], pids);
+  if (!d) return false;
+  d.forEach((b, pid) => apply(pid, b));
+  return true;
 }
 
 async function realScan(gen) {
@@ -911,67 +949,109 @@ async function realScan(gen) {
   setStatus('System check…');
   scanOpen();
   if (!scanSkip) await sleep(700);
-  const res = [];
+  const res = [], run = async (i, work) => { res.push(await step(i, work)); return gen === loopGen; };
   try {
-    res.push(await step(0, async () => ['ok', (dev && dev.name) || 'Connected']));
+    if (!await run(0, async () => ['ok', (dev && dev.name) || 'Connected'])) return;
 
-    res.push(await step(1, async () => {
+    if (!await run(1, async () => {
+      let v = clean(await send('STI'));                       // OBDLink firmware; other adapters answer "?"
+      if (!v || v.includes('?')) v = clean(await send('ATI'));
+      return v && !v.includes('?') ? ['ok', v.split(' | ')[0]] : ['skip', 'Not reported'];
+    })) return;
+
+    if (!await run(2, async () => {
       const v = parseFloat(clean(await send('ATRV')).replace(/[^0-9.]/g, ''));
       if (!isFinite(v)) return ['skip', 'No reading'];
       r.battV = v;
-      return v < 12 ? ['warn', v.toFixed(1) + ' V · low'] : ['ok', v.toFixed(1) + ' V'];
-    }));
-    if (gen !== loopGen) return;
+      return v < 12 ? ['warn', v.toFixed(1) + ' V · low'] : v > 15.2 ? ['warn', v.toFixed(1) + ' V · high'] : ['ok', v.toFixed(1) + ' V'];
+    })) return;
 
     // One request to every module: each one that answers is listed by its address.
     let mods = {};
     try { mods = messages(await send('0100')); } catch (e) {}
-    res.push(await step(2, async () => mods['7E8'] ? ['ok', 'Responding'] : ['warn', 'No answer']));
-    res.push(await step(3, async () => mods['7E9'] ? ['ok', 'Responding'] : ['skip', 'Not reporting']));
-    if (gen !== loopGen) return;
+    if (!await run(3, async () => mods['7E8'] ? ['ok', 'Responding'] : ['warn', 'No answer'])) return;
+    if (!await run(4, async () => mods['7E9'] ? ['ok', 'Responding'] : ['skip', 'Not reporting'])) return;
+
+    if (!await run(5, async () => {
+      const p = messages(await send('0902', 4000))['7E8'];
+      if (!p || p[0] !== 0x49 || p[1] !== 0x02) return ['skip', 'Not reported'];
+      const vin = String.fromCharCode(...p.slice(3)).replace(/[^A-Z0-9]/g, '');
+      return vin.length >= 11 ? ['ok', vin.slice(0, 3) + '…' + vin.slice(-6)] : ['skip', 'Not reported'];
+    })) return;
 
     // Mode 01 PID 01: warning lamp, number of stored codes, and emissions self-test status.
     let s01 = {};
-    res.push(await step(4, async () => {
+    if (!await run(6, async () => {
       s01 = messages(await send('0101'));
       let n = 0, mil = false;
       for (const id in s01) {
         const p = s01[id];
         if (p[0] === 0x41 && p[1] === 0x01 && p.length >= 6) { n += p[2] & 0x7F; mil = mil || !!(p[2] & 0x80); }
       }
-      const codes = [];
-      if (n > 0 || mil) {
-        // Mode 03: read the stored codes (read-only; clearing would be Mode 04, which is never sent)
-        const m3 = messages(await send('03', 4000));
-        for (const id in m3) {
-          const p = m3[id];
-          if (p[0] !== 0x43) continue;
-          for (let i = p.length % 2 === 0 ? 2 : 1; i + 1 < p.length; i += 2) if (p[i] || p[i + 1]) codes.push(dtc(p[i], p[i + 1]));
-        }
-      }
+      const codes = n > 0 || mil ? (await readCodes('03')) || [] : [];
       if (!n && !mil && !codes.length) return ['ok', 'None stored'];
       const cnt = Math.max(n, codes.length);
       return ['warn', (mil ? 'Lamp on · ' : '') + cnt + (cnt === 1 ? ' code' : ' codes') +
         (codes.length ? ' · ' + codes.slice(0, 3).join(' ') : '')];
-    }));
+    })) return;
 
-    res.push(await step(5, async () => {
+    if (!await run(7, async () => {
+      const c = await readCodes('07');
+      return c == null ? ['skip', 'Not reported'] : c.length ? ['note', c.slice(0, 3).join(' ') + ' · not confirmed yet'] : ['ok', 'None'];
+    })) return;
+
+    if (!await run(8, async () => {
+      const c = await readCodes('0A');
+      return c == null ? ['skip', 'Not reported'] : c.length ? ['warn', c.slice(0, 3).join(' ')] : ['ok', 'None'];
+    })) return;
+
+    if (!await run(9, async () => {
       const p = s01['7E8'];
       if (!p || p[0] !== 0x41 || p.length < 6) return ['skip', 'No answer'];
       const B = p[3], C = p[4], Dd = p[5];
       const sup = pop(B & 7) + pop(C), notReady = pop(((B >> 4) & 7) & (B & 7)) + pop(C & Dd);
       if (!sup) return ['skip', 'Not reported'];
       return notReady ? ['note', `${sup - notReady} of ${sup} ready`] : ['ok', 'All ready'];
-    }));
+    })) return;
 
-    res.push(await step(6, async () => {
-      if (!st.supported.has(0x05)) return ['skip', 'Not reported'];
-      const d = decode(messages(await send('0105'))['7E8'], [0x05]);
-      if (!d) return ['skip', 'No answer'];
-      apply(0x05, d.get(0x05));
+    if (!await run(10, async () => {
+      if (!await read01(0x31)) return ['skip', 'Not reported'];
+      const mi = Math.round(r.sinceClear);
+      return mi < 50 ? ['note', `${mi} mi · cleared recently`] : ['ok', mi.toLocaleString() + ' mi'];
+    })) return;
+
+    let running = false;
+    if (!await run(11, async () => {
+      if (!await read01(0x0C)) return ['skip', 'No answer'];
+      running = r.rpm > 400;
+      return running ? ['ok', `Running · ${f(r.rpm)} rpm`] : ['note', 'Not running yet'];
+    })) return;
+
+    if (!await run(12, async () => {
+      if (!running) return ['skip', 'Needs engine running'];
+      if (!await read01(0x06, 0x07)) return ['skip', 'Not reported'];
+      const sgn = x => (x >= 0 ? '+' : '') + x.toFixed(0);
+      const txt = `${sgn(r.stft)} / ${sgn(r.ltft)} %`;
+      return Math.abs(r.ltft) > 15 || Math.abs(r.stft + r.ltft) > 25 ? ['warn', txt + ' · out of range'] : ['ok', txt];
+    })) return;
+
+    if (!await run(13, async () => {
+      if (!await read01(0x05)) return ['skip', 'Not reported'];
       const c = r.coolant;
-      return c > 235 ? ['warn', f(c) + ' °F · hot'] : c < 160 ? ['ok', f(c) + ' °F · warming up'] : ['ok', f(c) + ' °F'];
-    }));
+      return c > 113 ? ['warn', f(c) + ' °C · hot'] : c < 71 ? ['ok', f(c) + ' °C · warming up'] : ['ok', f(c) + ' °C'];
+    })) return;
+
+    if (!await run(14, async () => await read01(0x0F) ? ['ok', f(r.intake) + ' °C'] : ['skip', 'Not reported'])) return;
+    if (!await run(15, async () => await read01(0x46) ? ['ok', f(r.ambient) + ' °C'] : ['skip', 'Not reported'])) return;
+    if (!await run(16, async () => await read01(0x33) ? ['ok', (r.baroKPa * 0.2953).toFixed(2) + ' inHg'] : ['skip', 'Not reported'])) return;
+
+    if (!await run(17, async () => {
+      if (!await read01(0x2F)) return ['skip', 'Not reported'];
+      const txt = f(r.fuel) + ' % · ≈ ' + f(D.gal(), 1) + ' gal';
+      return r.fuel < 12 ? ['warn', txt + ' · low'] : ['ok', txt];
+    })) return;
+
+    if (!await run(18, async () => await read01(0xA6) ? ['ok', Math.round(r.odo).toLocaleString() + ' mi'] : ['skip', 'Not reported'])) return;
 
     lastLiveAt = performance.now();
     await scanFinish(res);
@@ -985,20 +1065,22 @@ async function realScan(gen) {
 async function demoScan() {
   scanOpen();
   await sleep(700);
-  const R = [['ok', 'Demo (sample values)'], ['ok', '12.6 V'], ['ok', 'Responding'], ['ok', 'Responding'],
-    ['ok', 'None stored'], ['ok', 'All ready'], ['ok', '64 °F · warming up']];
+  const R = [['ok', 'Demo (sample values)'], ['ok', 'STN2255 v5.10.1'], ['ok', '12.6 V'], ['ok', 'Responding'], ['ok', 'Responding'],
+    ['ok', 'YV4…123456'], ['ok', 'None stored'], ['ok', 'None'], ['ok', 'None'], ['ok', 'All ready'],
+    ['ok', '8,214 mi'], ['ok', 'Running · 780 rpm'], ['ok', '+1 / −2 %'], ['ok', '18 °C · warming up'],
+    ['ok', '14 °C'], ['ok', '12 °C'], ['ok', '29.24 inHg'], ['ok', '62 % · ≈ 11.7 gal'], ['ok', '57,020 mi']];
   const res = [];
   for (let i = 0; i < R.length; i++) { if (!st.demo) { scanHide(); return; } res.push(await step(i, async () => R[i])); }
   await scanFinish(res);
 }
 
 // ---------- Render loop with needle smoothing ----------
-const disp = {torque: 0, power: 0, boost: 0, speed: 0, rpm: 0, cool: 100, batt: 10};
+const disp = {torque: 0, power: 0, boost: 0, speed: 0, rpm: 0, cool: 40, batt: 10};
 let lastT = performance.now();
 function frame(now) {
   const k = Math.min(1, (now - lastT) / 1000 * 12); lastT = now;
   const tgt = {torque: D.torque(), power: D.power(), boost: D.boost(), speed: r.mph, rpm: r.rpm == null ? null : r.rpm / 1000,
-    cool: r.coolant ?? 100, batt: r.battV ?? 10};
+    cool: r.coolant ?? 40, batt: r.battV ?? 10};
   for (const key in disp) disp[key] += ((tgt[key] ?? 0) - disp[key]) * k;
   if (tgt.torque > peak.torque) peak.torque = tgt.torque;
   if (tgt.power > peak.power) peak.power = tgt.power;
@@ -1018,7 +1100,7 @@ function frame(now) {
       hp == null ? null : `≈ ${hp.toFixed(0)} hp`);
   }
   if (near('eng')) {
-    drawGauge($('gCool'), SPEC.cool, disp.cool, f(r.coolant), 0, r.coolant > 235 ? 'HOT' : null);
+    drawGauge($('gCool'), SPEC.cool, disp.cool, f(r.coolant), 0, r.coolant > 113 ? 'HOT' : null);
     drawGauge($('gBatt'), SPEC.batt, disp.batt, f(r.battV, 1), 0, r.battV != null && r.battV < 12 ? 'LOW' : null);
   }
   requestAnimationFrame(frame);
